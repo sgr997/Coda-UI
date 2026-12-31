@@ -80,6 +80,7 @@ struct NowPlayingView: View {
     @State private var iPadPanel: IPadPanel = .lyrics
     @State private var iPadComments: SongCommentsStore?
     @State private var playlistTrack: Track?
+    @State private var showAudiobookBookmarks = false
 
     #if os(iOS)
     private static let portraitMiniArtworkSize: CGFloat = 48
@@ -329,7 +330,7 @@ struct NowPlayingView: View {
             }
             Color.clear.frame(height: metrics.progressGap)
             controlLayer(animated: animated, offset: 165, showDelay: 0.05, hideDelay: 0.05) {
-                PlayerTransportControls(width: width, height: metrics.transportHeight)
+                PlayerTransportControls(width: width, height: metrics.transportHeight, audiobookMode: player.isAudiobookMode)
             }
             #if os(macOS)
             Color.clear.frame(height: metrics.transportGap)
@@ -1208,6 +1209,11 @@ struct NowPlayingView: View {
 
     private func playbackPanelButtons(singleColumn: Bool = false) -> some View {
         HStack(spacing: Theme.Spacing.small) {
+                if player.isAudiobookMode {
+                    iPadPanelButton("bookmark", label: "书签", selected: showAudiobookBookmarks) {
+                        showAudiobookBookmarks = true
+                    }
+                }
                 iPadPanelButton("text.bubble", label: "歌曲评论", selected: iPadPanel == .comments && playlistTrack == nil) {
                     if let track = player.currentTrack, iPadComments?.trackID != track.id {
                         iPadComments = SongCommentsStore(track: track)
@@ -1230,6 +1236,9 @@ struct NowPlayingView: View {
                     playlistTrack = nil
                     iPadPanel = .lyrics
                 }
+        }
+        .sheet(isPresented: $showAudiobookBookmarks) {
+            AudiobookBookmarksSheet()
         }
     }
 
@@ -1370,7 +1379,7 @@ struct NowPlayingView: View {
                                    trackHeight: trackHeight)
                     .padding(.bottom, plan.progressGap)
                 PlayerTransportControls(width: controlsWidth, height: plan.transportHeight,
-                                        maxGlyphScale: plan.scale)
+                                        maxGlyphScale: plan.scale, audiobookMode: player.isAudiobookMode)
                 if plan.showsVolume {
                     volumeControl(rowHeight: plan.volumeHeight, trackHeight: trackHeight)
                         .padding(.top, plan.transportGap)
@@ -1447,7 +1456,7 @@ struct NowPlayingView: View {
             NowPlayingScrubber(showsRemainingTime: true, rowHeight: metrics.progressHeight,
                                trackHeight: metrics.trackHeight)
                 .frame(width: width)
-            PlayerTransportControls(width: width)
+            PlayerTransportControls(width: width, audiobookMode: player.isAudiobookMode)
             #if os(macOS)
             volumeControl(rowHeight: metrics.volumeHeight, trackHeight: metrics.trackHeight)
             #endif

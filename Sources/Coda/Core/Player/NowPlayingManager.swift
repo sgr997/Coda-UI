@@ -64,6 +64,18 @@ final class NowPlayingManager {
             player?.seek(to: event.positionTime)
             return .success
         }
+        center.skipBackwardCommand.preferredIntervals = [15]
+        center.skipBackwardCommand.addTarget { [weak player] _ in
+            guard let player, player.isAudiobookMode else { return .noActionableNowPlayingItem }
+            player.skipAudiobook(by: -15)
+            return .success
+        }
+        center.skipForwardCommand.preferredIntervals = [30]
+        center.skipForwardCommand.addTarget { [weak player] _ in
+            guard let player, player.isAudiobookMode else { return .noActionableNowPlayingItem }
+            player.skipAudiobook(by: 30)
+            return .success
+        }
 
         // Like feedback (Control Center long-press / CarPlay; isActive = hearted)
         center.likeCommand.isEnabled = true
@@ -169,6 +181,9 @@ final class NowPlayingManager {
         #endif
         let isPlaying = player?.isPlaying ?? false
         let rate = isPlaying ? 1.0 : 0.0
+        let center = MPRemoteCommandCenter.shared()
+        center.skipBackwardCommand.isEnabled = track.isAudiobook
+        center.skipForwardCommand.isEnabled = track.isAudiobook
         let elapsed = player?.livePlaybackTime ?? 0.0
         info = [
             MPMediaItemPropertyTitle: track.name,
@@ -262,6 +277,8 @@ final class NowPlayingManager {
         MPNowPlayingInfoCenter.default().nowPlayingInfo = nil
         MPNowPlayingInfoCenter.default().playbackState = .stopped
         MPRemoteCommandCenter.shared().likeCommand.isActive = false
+        MPRemoteCommandCenter.shared().skipBackwardCommand.isEnabled = false
+        MPRemoteCommandCenter.shared().skipForwardCommand.isEnabled = false
     }
 
     #if os(iOS)

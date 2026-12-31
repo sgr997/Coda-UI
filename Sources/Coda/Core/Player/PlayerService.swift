@@ -143,8 +143,15 @@ final class PlayerService: ObservableObject {
             lyricsTimingSteps = currentTrack.map {
                 UserDefaults.standard.integer(forKey: "lyrics.timing.\($0.id)")
             } ?? 0
+            if let track = currentTrack, track.isAudiobook {
+                audiobookRate = AudiobookStore.shared.rate(for: track.audiobookIdentity) ?? 1
+            } else {
+                audiobookRate = 1
+            }
         }
     }
+    /// Per-book playback rate; 1 for ordinary songs.
+    @Published private(set) var audiobookRate: Double = 1
     /// Positive values display lyrics earlier; integer tenths avoid rounding drift.
     @Published private(set) var lyricsTimingSteps = 0 {
         didSet {
@@ -2120,6 +2127,11 @@ final class PlayerService: ObservableObject {
 
     private func startPlaying(_ track: Track,
                               localLease: OfflinePlaybackLease? = nil, resumeAt: TimeInterval = 0) {
+        var resumeAt = resumeAt
+        if track.isAudiobook, let saved = AudiobookStore.shared.position(for: track.audiobookIdentity),
+           saved > 5, saved < max(track.duration - 5, 0) {
+            resumeAt = saved
+        }
         PlaybackDiagnostics.note("play \(PlaybackDiagnostics.name(track)) platform=\(track.provider.rawValue) "
             + "auto=\(pendingAutoAdvance) resumeAt=\(Int(resumeAt)) local=\(localLease != nil)")
         fmLoadID = nil
@@ -3305,6 +3317,10 @@ final class PlayerService: ObservableObject {
 
     private func prepareAutoMixIfNeeded() {
         guard let track = currentTrack, let url = currentAudioURL else { return }
+        if track.isAudiobook || autoMixTarget()?.isAudiobook == true {
+            if autoMixStatus.isActive { cancelAutoMix() } else { cancelAutoMixPreparation() }
+            return
+        }
         guard !SingModeController.shared.isSingModeEnabled else {
             if autoMixStatus.isActive {
                 cancelAutoMix()
@@ -3635,6 +3651,14 @@ final class PlayerService: ObservableObject {
         Publishers.MergeMany(player + environment)
             .sink { [weak self] _ in self?.scheduleUpdatePrefetch() }
             .store(in: &prefetchObservations)
+        $isPlaying.removeDuplicates().sink { [weak self] playing in
+            guard playing else { return }
+            Task { @MainActor [weak self] in
+                try? await Task.sleep(for: .milliseconds(120))
+                self?.applyAudiobookRate()
+            }
+        }
+        .store(in: &prefetchObservations)
     }
 
     private func scheduleUpdatePrefetch() {
@@ -3656,7 +3680,7 @@ final class PlayerService: ObservableObject {
         let allowsExpensive = SettingsManager.shared.cellularPrefetchCount > 0
         guard isPlaying, SettingsManager.shared.enableAudioCache,
               prefetchCount > 0,
-              let current = currentTrack,
+              let current = currentTrack, !current.isAudiobook,
               QueuePrefetcher.permits(network: networkState, lowPower: ProcessInfo.processInfo.isLowPowerModeEnabled,
                                       allowsExpensive: allowsExpensive)
         else { queuePrefetcher.update(nil); return }
@@ -4210,6 +4234,9 @@ final class PlayerService: ObservableObject {
             PlaybackPositionCheckpoint(trackID: $0.id, currentIndex: currentIndex, progress: livePlaybackTime)
         }
         PlaybackStateStorage.save(checkpoint, to: Self.positionFileURL)
+        if let track = currentTrack, track.isAudiobook {
+            AudiobookStore.shared.setPosition(livePlaybackTime, for: track.audiobookIdentity)
+        }
     }
 
     private func restoreState() {
@@ -4371,3 +4398,57 @@ final class BackgroundPlaybackKeepAlive {
     }()
 }
 #endif
+
+// MARK: - Audiobook mode
+
+extension PlayerService {
+    var isAudiobookMode: Bool { currentTrack?.isAudiobook == true }
+
+    var audiobookBookmarks: [AudiobookBookmark] {
+        guard let track = currentTrack, track.isAudiobook else { return [] }
+        return AudiobookStore.shared.bookmarks(for: track.audiobookIdentity)
+    }
+
+    func skipAudiobook(by seconds: TimeInterval) {
+        guard currentTrack?.isAudiobook == true else { return }
+        let target = max(0, livePlaybackTime + seconds)
+        seek(to: duration > 0 ? min(target, duration) : target)
+    }
+
+    func addAudiobookBookmark() {
+        guard let track = currentTrack, track.isAudiobook else { return }
+        guard let bookmark = AudiobookStore.shared.addBookmark(for: track.audiobookIdentity,
+                                                                position: livePlaybackTime) else { return }
+        ToastCenter.shared.show("书签已添加 · \(Self.clock(bookmark.position))")
+    }
+
+    func removeAudiobookBookmark(_ bookmark: AudiobookBookmark) {
+        guard let track = currentTrack, track.isAudiobook else { return }
+        AudiobookStore.shared.removeBookmark(id: bookmark.id, for: track.audiobookIdentity)
+    }
+
+    func jumpToAudiobookBookmark(_ bookmark: AudiobookBookmark) {
+        guard currentTrack?.isAudiobook == true else { return }
+        seek(to: bookmark.position)
+    }
+
+    func setAudiobookRate(_ rate: Double) {
+        guard currentTrack?.isAudiobook == true,
+              [0.75, 1, 1.25, 1.5, 2].contains(rate) else { return }
+        audiobookRate = rate
+        if let track = currentTrack {
+            AudiobookStore.shared.setRate(rate, for: track.audiobookIdentity)
+        }
+        applyAudiobookRate()
+    }
+
+    func applyAudiobookRate() {
+        guard isAudiobookMode, isPlaying, engine.state == .playing else { return }
+        engine.rate = Float(audiobookRate)
+    }
+
+    private static func clock(_ seconds: TimeInterval) -> String {
+        let total = max(0, Int(seconds.rounded()))
+        return String(format: "%d:%02d", total / 60, total % 60)
+    }
+}

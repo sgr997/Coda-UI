@@ -355,11 +355,13 @@ struct IOSMiniPlayerBar: View {
             // this out of a GlassEffectContainer: that lifts the glass into the container's
             // own views, and the zoom then flies a bare bar on an opaque white backing.
             equatableContent
+                .background { miniPlayerWater }
                 .blocksTouchPassThrough(in: Capsule())
                 .modifier(FloatingGlassSurface(shape: Capsule(), interactive: true, isZoomSource: transitionNamespace != nil))
                 .modifier(MiniPlayerZoomSource(namespace: transitionNamespace))
         } else {
             equatableContent
+                .background { miniPlayerWater }
         }
     }
 
@@ -388,6 +390,15 @@ struct IOSMiniPlayerBar: View {
             onSwipeUp: showNowPlaying
         )
         .equatable()
+    }
+
+    private var miniPlayerWater: some View {
+        MiniPlayerWaterFill(isPlaying: state.snapshot.isPlaying) {
+            let duration = player.duration
+            return duration > 0 ? player.livePlaybackTime / duration : 0
+        }
+        .clipShape(Capsule())
+        .allowsHitTesting(false)
     }
 
     private var verticalExpandGesture: some Gesture {
@@ -420,6 +431,55 @@ struct IOSMiniPlayerBar: View {
         #else
         withAnimation(AppAnimation.smooth) { player.showNowPlaying = true }
         #endif
+    }
+}
+
+/// Water-level progress behind the mini player, driven by the same timeline as
+/// the player clock so the surface moves without re-rendering the bar.
+private struct MiniPlayerWaterFill: View {
+    let isPlaying: Bool
+    var waveHeight: CGFloat = 2
+    let progressProvider: () -> Double
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.scenePhase) private var scenePhase
+    @State private var visible = false
+
+    private func clamped(_ value: Double) -> Double {
+        value.isFinite ? min(1, max(0, value)) : 0
+    }
+
+    var body: some View {
+        TimelineView(.animation(minimumInterval: reduceMotion ? 0.5 : 1.0 / 30.0,
+                                paused: !isPlaying || !visible || scenePhase != .active)) { context in
+            let progress = clamped(progressProvider())
+            Canvas { drawing, size in
+                let level = size.height * (1 - progress)
+                let amplitude = reduceMotion ? 0 : min(waveHeight, min(progress, 1 - progress) * size.height)
+                let phase = reduceMotion ? 0 : context.date.timeIntervalSinceReferenceDate * .pi / 4
+                var water = Path()
+                water.move(to: CGPoint(x: 0, y: size.height))
+                water.addLine(to: CGPoint(x: 0, y: level + amplitude * sin(phase)))
+                for x in stride(from: CGFloat(2), through: size.width + 2, by: 2) {
+                    let y = level + amplitude * sin(x / size.width * .pi * 4 + phase)
+                    water.addLine(to: CGPoint(x: x, y: y))
+                }
+                water.addLine(to: CGPoint(x: size.width, y: size.height))
+                water.closeSubpath()
+                drawing.fill(water, with: .color(Theme.accent.opacity(0.18)))
+                if progress > 0.001, progress < 0.999 {
+                    var line = Path()
+                    line.move(to: CGPoint(x: 0, y: level))
+                    for x in stride(from: CGFloat(2), through: size.width + 2, by: 2) {
+                        let y = level + amplitude * sin(x / size.width * .pi * 4 + phase)
+                        line.addLine(to: CGPoint(x: x, y: y))
+                    }
+                    drawing.stroke(line, with: .color(Theme.accent.opacity(0.55)),
+                                   style: StrokeStyle(lineWidth: 1, lineCap: .round))
+                }
+            }
+        }
+        .onAppear { visible = true }
+        .onDisappear { visible = false }
     }
 }
 
