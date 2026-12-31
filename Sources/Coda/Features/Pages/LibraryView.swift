@@ -5,8 +5,10 @@ import SwiftUI
 struct LibraryView: View {
     @Binding var showLogin: Bool
     @Environment(\.openDestination) private var openDestination
+    @Environment(\.colorScheme) private var colorScheme
     @EnvironmentObject private var account: AccountStore
     @ObservedObject private var aggregate = AggregateMode.shared
+    @ObservedObject private var plugins = PluginManager.shared
     @State private var showSettings = false
 
     var phoneLayout = PhonePageLayout()
@@ -65,22 +67,40 @@ struct LibraryView: View {
         if account.provider.supports(.collectionArtists) { await account.refreshSublists(force: force) }
     }
 
+    @ViewBuilder
     private var libraryPage: some View {
-        let entries = LibraryAccountEntry.enabled
-        return ProfileDetailPage(artworkBackdropURL: isPhone ? nil : entries.first?.avatarURL,
-                                 usesArtworkBackdrop: !isPhone) {
-            // Its own stack, so the title can lift it on phone/compact; same spacing as the page's.
+        if plugins.plugins.isEmpty {
+            noPluginPage
+        } else {
+            let entries = LibraryAccountEntry.enabled
+            ProfileDetailPage(artworkBackdropURL: isPhone ? nil : entries.first?.avatarURL,
+                              usesArtworkBackdrop: !isPhone) {
+                // Its own stack, so the title can lift it on phone/compact; same spacing as the page's.
+                VStack(alignment: .leading, spacing: Theme.Spacing.section) {
+                    // The section spacing, then the account header's top padding.
+                    AppTabRootTitleHeader(pageGapBelow: Theme.Spacing.section + Theme.Spacing.component)
+                    accountHeader
+                        .padding(.horizontal, phoneLayout.contentInset)
+                        .padding(.top, Theme.Spacing.component)
+                    if !aggregate.providers.isEmpty { AggregateLibrarySections() }
+                    PlayerClearanceSpacer()
+                }
+                .appTabRootTitleLift()
+            }
+        }
+    }
+
+    private var noPluginPage: some View {
+        ScenePreservingScrollView {
             VStack(alignment: .leading, spacing: Theme.Spacing.section) {
-                // The section spacing, then the account header's top padding.
                 AppTabRootTitleHeader(pageGapBelow: Theme.Spacing.section + Theme.Spacing.component)
-                accountHeader
-                    .padding(.horizontal, phoneLayout.contentInset)
-                    .padding(.top, Theme.Spacing.component)
-                if !aggregate.providers.isEmpty { AggregateLibrarySections() }
+                PluginRequiredView()
                 PlayerClearanceSpacer()
             }
             .appTabRootTitleLift()
+            .frame(maxWidth: .infinity, alignment: .leading)
         }
+        .background(Theme.LikedMusic.background(colorScheme))
     }
 
     private var accountHeader: some View {

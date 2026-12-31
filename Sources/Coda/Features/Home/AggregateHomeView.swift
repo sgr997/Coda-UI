@@ -7,6 +7,8 @@ struct AggregateHomeView: View {
     @ObservedObject private var mode = AggregateMode.shared
     @StateObject private var model = AggregateHomeModel.shared
     @ObservedObject private var accounts = MusicAccountManager.shared
+    @ObservedObject private var plugins = PluginManager.shared
+    @Environment(\.openDestination) private var openDestination
 
     private var providerKey: String {
         mode.browsingProviders.map { "\($0.rawValue):\(mode.userID(of: $0) ?? "")" }.joined(separator: "|")
@@ -26,7 +28,9 @@ struct AggregateHomeView: View {
             VStack(alignment: .leading, spacing: HomeLayout.sectionSpacing) {
                 AppTabRootTitleHeader(pageGapBelow: HomeLayout.sectionSpacing + 8)
                 PageSectionStack(spacing: HomeLayout.sectionSpacing) {
-                    if mode.browsingProviders.isEmpty {
+                    if plugins.plugins.isEmpty {
+                        PluginRequiredView()
+                    } else if mode.browsingProviders.isEmpty {
                         emptyPage
                     } else {
                         AggregateFeaturedRow(slots: slots, resetKey: providerKey)
@@ -64,9 +68,13 @@ struct AggregateHomeView: View {
     }
 
     private var emptyPage: some View {
-        Text("无内容")
-            .foregroundStyle(.secondary)
-            .frame(maxWidth: .infinity, minHeight: 360)
+        PluginRequiredView(
+            title: "还没有可用的平台",
+            message: "登录或启用一个音乐平台后，这里会显示推荐内容。",
+            buttonTitle: "前往账号设置"
+        ) {
+            openDestination(.sidebar(.settings))
+        }
     }
 }
 

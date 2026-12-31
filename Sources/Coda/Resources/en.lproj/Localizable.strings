@@ -819,3 +819,13 @@
 "已开启" = "On";
 "已关闭" = "Off";
 "需要处理" = "Needs Attention";
+"先安装一个音源插件" = "Install a Source Plugin First";
+"Coda 不内置音乐平台。安装插件后即可搜索、播放并同步歌单。" = "Coda doesn’t bundle music platforms. Install a plugin to search, play and sync playlists.";
+"前往插件设置" = "Open Plugin Settings";
+"还没有可用的平台" = "No Platform Available Yet";
+"登录或启用一个音乐平台后，这里会显示推荐内容。" = "Sign in or enable a music platform to see recommendations here.";
+"前往账号设置" = "Open Account Settings";
+"先安装一个音乐平台插件" = "Install a Music Platform Plugin First";
+"Coda 不内置音乐平台。安装插件后即可登录账号、搜索和播放。" = "Coda doesn’t bundle music platforms. Install a plugin to sign in, search and play.";
+"安装插件" = "Install Plugin";
+"稍后再说" = "Later";

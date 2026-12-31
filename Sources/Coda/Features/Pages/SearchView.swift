@@ -329,6 +329,7 @@ struct SearchView: View {
     private var phoneLayout = PhonePageLayout()
     @StateObject private var session: SearchSession
     @ObservedObject private var mode = AggregateMode.shared
+    @ObservedObject private var plugins = PluginManager.shared
     @EnvironmentObject private var account: AccountStore
     @State private var searchText: String = ""
     @State private var searchKeywords: [String] = []
@@ -385,10 +386,12 @@ struct SearchView: View {
             searchContent
             #else
             VStack(spacing: 0) {
-                inlineSearchField
-                    .padding(.horizontal, Theme.Layout.contentInset)
-                    .pageHeaderTopPadding(8)
-                    .padding(.bottom, Theme.Spacing.component)
+                if !plugins.plugins.isEmpty {
+                    inlineSearchField
+                        .padding(.horizontal, Theme.Layout.contentInset)
+                        .pageHeaderTopPadding(8)
+                        .padding(.bottom, Theme.Spacing.component)
+                }
                 searchContent
             }
             #endif
@@ -453,40 +456,46 @@ struct SearchView: View {
             VStack(alignment: .leading, spacing: Theme.Spacing.section) {
                 #if os(iOS)
                 AppTabRootTitleHeader(pageGapBelow: Theme.Spacing.section + 8)
-                if UIDevice.current.userInterfaceIdiom == .pad || phoneLayout.isEnabled {
-                    inlineSearchField
-                        .padding(.horizontal, phoneLayout.contentInset)
-                        .pageHeaderTopPadding(8)
-                        .aboveHorizontalScroller()
-                }
-                #else
-                if phoneLayout.isEnabled {
-                    inlineSearchField
-                        .padding(.horizontal, phoneLayout.contentInset)
-                        .pageHeaderTopPadding(8)
-                        .aboveHorizontalScroller()
-                }
                 #endif
-                if MusicProviderContext.shared.current.supports(.searchSuggestions) {
-                    keywordChips
-                        .accessibilityElement(children: .contain)
-                        .accessibilityIdentifier("searchKeywordChips")
-                        .accessibilityLabel(searchText.isEmpty ? "热搜" : "搜索建议")
-                        .accessibilityHidden(searchKeywords.isEmpty)
-                }
-                if !searchText.trimmingCharacters(in: .whitespaces).isEmpty {
-                    let aggregating = !mode.searchProviders.isEmpty
-                    let model = session.model(aggregating: aggregating)
-                    if aggregating { scopePicker } else { SearchTabPicker(model: model) }
-                    SearchResultsView(model: model, query: searchText,
-                                      merged: aggregating && session.scope == .all ? session : nil,
-                                      providers: mode.searchProviders,
-                                      source: resultsSource(aggregating: aggregating))
-                        .id(aggregating ? session.scope.title : "")
-                        .contentCrossfade(on: session.scope)
+                if plugins.plugins.isEmpty {
+                    PluginRequiredView()
                 } else {
-                    // 探索 has no separate 精选 page in any layout: browse here.
-                    ExploreShelves()
+                    #if os(iOS)
+                    if UIDevice.current.userInterfaceIdiom == .pad || phoneLayout.isEnabled {
+                        inlineSearchField
+                            .padding(.horizontal, phoneLayout.contentInset)
+                            .pageHeaderTopPadding(8)
+                            .aboveHorizontalScroller()
+                    }
+                    #else
+                    if phoneLayout.isEnabled {
+                        inlineSearchField
+                            .padding(.horizontal, phoneLayout.contentInset)
+                            .pageHeaderTopPadding(8)
+                            .aboveHorizontalScroller()
+                    }
+                    #endif
+                    if MusicProviderContext.shared.current.supports(.searchSuggestions) {
+                        keywordChips
+                            .accessibilityElement(children: .contain)
+                            .accessibilityIdentifier("searchKeywordChips")
+                            .accessibilityLabel(searchText.isEmpty ? "热搜" : "搜索建议")
+                            .accessibilityHidden(searchKeywords.isEmpty)
+                    }
+                    if !searchText.trimmingCharacters(in: .whitespaces).isEmpty {
+                        let aggregating = !mode.searchProviders.isEmpty
+                        let model = session.model(aggregating: aggregating)
+                        if aggregating { scopePicker } else { SearchTabPicker(model: model) }
+                        SearchResultsView(model: model, query: searchText,
+                                          merged: aggregating && session.scope == .all ? session : nil,
+                                          providers: mode.searchProviders,
+                                          source: resultsSource(aggregating: aggregating))
+                            .id(aggregating ? session.scope.title : "")
+                            .contentCrossfade(on: session.scope)
+                    } else {
+                        // 探索 has no separate 精选 page in any layout: browse here.
+                        ExploreShelves()
+                    }
                 }
                 PlayerClearanceSpacer()
             }

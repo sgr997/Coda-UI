@@ -3,7 +3,7 @@ import SwiftUI
 /// First-launch guide in one sheet: the disclaimer, then platform sign-in.
 /// `steps` holds only what this user still needs (see `FirstLaunchOnboarding`).
 struct OnboardingView: View {
-    enum Step: Hashable { case disclaimer, signIn }
+    enum Step: Hashable { case disclaimer, plugins, signIn }
 
     var steps: [Step] = [.disclaimer, .signIn]
     /// Called when the disclaimer is accepted, before moving on.
@@ -15,6 +15,7 @@ struct OnboardingView: View {
     /// sheet's content when the app comes back from another app.
     @Binding var index: Int
     @ObservedObject var login: PlatformLoginSession
+    @State private var showsPlugins = false
 
     @ObservedObject private var account = AccountStore.shared
     @ObservedObject private var manager = MusicAccountManager.shared
@@ -44,6 +45,9 @@ struct OnboardingView: View {
                         advance()
                     }, onDecline: onDeclineDisclaimer)
                     .transition(.asymmetric(insertion: .move(edge: .trailing), removal: .move(edge: .leading)).combined(with: .opacity))
+                case .plugins:
+                    pluginPage
+                        .transition(.asymmetric(insertion: .move(edge: .trailing), removal: .move(edge: .leading)).combined(with: .opacity))
                 case .signIn:
                     signInPage
                         .transition(.asymmetric(insertion: .move(edge: .trailing), removal: .move(edge: .leading)).combined(with: .opacity))
@@ -60,6 +64,51 @@ struct OnboardingView: View {
         .onChange(of: account.isLoggedIn) { loggedIn in
             guard loggedIn, current == .signIn else { return }
             onFinish()
+        }
+        .onReceive(NotificationCenter.default.publisher(for: PlatformRegistry.didChange)) { _ in
+            guard current == .plugins, !showsPlugins, !PlatformRegistry.providers.isEmpty else { return }
+            advance()
+        }
+    }
+
+    /// Shown before sign-in when no platform plugin is active yet. The install
+    /// sheet is the same Settings → 插件 page, so there is no second install
+    /// path to keep in sync.
+    private var pluginPage: some View {
+        ScrollView {
+            VStack(spacing: 0) {
+                PluginRequiredView(
+                    title: "先安装一个音乐平台插件",
+                    message: "Coda 不内置音乐平台。安装插件后即可登录账号、搜索和播放。",
+                    buttonTitle: "安装插件"
+                ) {
+                    showsPlugins = true
+                }
+                Button("稍后再说", action: onFinish)
+                    .buttonStyle(.plain)
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+                    .padding(.bottom, 20)
+            }
+            .frame(maxWidth: 440)
+            .frame(maxWidth: .infinity)
+        }
+        .sheet(isPresented: $showsPlugins, onDismiss: {
+            if current == .plugins, !PlatformRegistry.providers.isEmpty { advance() }
+        }) {
+            NavigationStack {
+                PluginsView()
+                    .toolbar {
+                        ToolbarItem(placement: .confirmationAction) {
+                            Button("完成") { showsPlugins = false }
+                        }
+                    }
+            }
+            #if os(macOS)
+            .frame(minWidth: 520, minHeight: 640)
+            #else
+            .presentationDetents([.large])
+            #endif
         }
     }
 
@@ -139,13 +188,19 @@ struct FirstLaunchOnboarding: ViewModifier {
         content
             .task {
                 guard !CodaPaths.isOfflineUITest else { return }
+                // Plugins load before accounts: the sign-in step needs to know
+                // whether any platform is actually available.
+                await PluginManager.shared.bootstrap()
                 // Existing users (saved accounts or an active session) skip the sign-in step.
                 if !completed, account.hasAuthCookie || !MusicAccountManager.shared.accounts.isEmpty {
                     completed = true
                 }
                 var pending: [OnboardingView.Step] = []
                 if acceptedDisclaimer < Disclaimer.version { pending.append(.disclaimer) }
-                if !completed { pending.append(.signIn) }
+                if !completed {
+                    if PlatformRegistry.providers.isEmpty { pending.append(.plugins) }
+                    pending.append(.signIn)
+                }
                 steps = pending
                 isPresented = !pending.isEmpty
             }
