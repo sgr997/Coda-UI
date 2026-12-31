@@ -11,6 +11,7 @@ struct LibraryView: View {
     @ObservedObject private var plugins = PluginManager.shared
     @ObservedObject private var localHistory = LocalPlaybackHistory.shared
     @ObservedObject private var downloads = DownloadManager.shared
+    @ObservedObject private var player = PlayerService.shared
     @State private var showSettings = false
 
     var phoneLayout = PhonePageLayout()
@@ -94,60 +95,49 @@ struct LibraryView: View {
         }
     }
 
-    /// Logged-out library: downloads and local history are useful without any
-    /// account, so do not reduce the whole tab to a giant sign-in prompt.
+    /// Logged-out library: show what this device actually has instead of a
+    /// sign-in prompt or a grid of empty shortcuts.
     private var guestLibraryPage: some View {
-        let downloadsCount = downloads.downloadedSongs().count
-        let historyCount = localHistory.records.count
+        let recent = guestRecentTracks
+        let downloaded = downloads.downloadedSongs()
         let loginProvider = MusicProvider.allCases.first { $0.supports(.login) }
         return ScenePreservingScrollView {
             VStack(alignment: .leading, spacing: Theme.Spacing.section) {
                 AppTabRootTitleHeader(pageGapBelow: Theme.Spacing.section + Theme.Spacing.component)
-                VStack(alignment: .leading, spacing: Theme.Spacing.small) {
-                    Text("本地音乐")
-                        .font(Theme.Typography.sectionTitle)
-                    Text("下载和播放记录保存在本机，不需要登录。")
-                        .font(Theme.Typography.secondary)
-                        .foregroundStyle(.secondary)
+                if recent.isEmpty && downloaded.isEmpty {
+                    emptyGuestLibrary
+                } else {
+                    if !recent.isEmpty {
+                        guestSection(title: "最近播放", destination: .sidebar(.recents)) {
+                            ForEach(recent.prefix(4)) { track in
+                                guestTrackRow(track) {
+                                    player.play(tracks: recent, source: .none, startAt: track, context: .recents)
+                                }
+                            }
+                        }
+                    }
+                    if !downloaded.isEmpty {
+                        guestSection(title: "已下载", destination: .sidebar(.downloaded)) {
+                            ForEach(downloaded.prefix(3)) { track in
+                                guestTrackRow(track) {
+                                    player.play(tracks: downloaded, source: .none, startAt: track)
+                                }
+                            }
+                        }
+                    }
                 }
-                .padding(.horizontal, phoneLayout.contentInset)
-                .padding(.top, Theme.Spacing.component)
-
-                LazyVGrid(columns: [
-                    GridItem(.flexible(), spacing: Theme.Spacing.component),
-                    GridItem(.flexible(), spacing: Theme.Spacing.component),
-                ], spacing: Theme.Spacing.component) {
-                    libraryCard(title: "最近播放",
-                                subtitle: historyCount == 0 ? "还没有播放记录" : "\(historyCount) 首",
-                                icon: "clock.fill") {
-                        openDestination(.sidebar(.recents))
-                    }
-                    libraryCard(title: "已下载",
-                                subtitle: downloadsCount == 0 ? "还没有下载歌曲" : "\(downloadsCount) 首",
-                                icon: "arrow.down.circle.fill") {
-                        openDestination(.sidebar(.downloaded))
-                    }
-                    libraryCard(title: "听歌报告",
-                                subtitle: "查看听歌统计",
-                                icon: "chart.pie.fill") {
+                HStack(spacing: Theme.Spacing.control) {
+                    guestLink(title: "听歌报告", icon: "chart.pie.fill") {
                         openDestination(.listeningReport)
                     }
-                    libraryCard(title: "探索音乐",
-                                subtitle: "搜索歌曲、歌手和专辑",
-                                icon: "safari.fill") {
+                    guestLink(title: "探索音乐", icon: "safari.fill") {
                         openDestination(.sidebar(.search))
                     }
-                    if aggregate.hasCloud {
-                        libraryCard(title: "音乐云盘", subtitle: "上传和管理云盘歌曲", icon: "icloud.fill") {
-                            openPhoneShortcut(.cloud)
-                        }
-                    }
                     if let provider = loginProvider {
-                        libraryCard(title: "连接音乐平台",
-                                    subtitle: "登录\(provider.name)，同步歌单与收藏",
-                                    icon: "person.crop.circle.badge.plus") {
+                        guestLink(title: "连接音乐平台", icon: "person.crop.circle.badge.plus") {
                             showLogin = true
                         }
+                        .accessibilityHint("登录\(provider.name)")
                     }
                 }
                 .padding(.horizontal, phoneLayout.contentInset)
@@ -163,39 +153,92 @@ struct LibraryView: View {
         }
     }
 
-    private func libraryCard(title: LocalizedStringKey, subtitle: String,
-                             icon: String, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            VStack(alignment: .leading, spacing: Theme.Spacing.control) {
-                HStack {
-                    Image(systemName: icon)
-                        .font(.system(size: 18, weight: .semibold))
-                        .foregroundStyle(Theme.accent)
-                        .frame(width: 36, height: 36)
-                        .background(Theme.accent.opacity(0.12), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
-                    Spacer(minLength: 8)
+    /// A current track restored from the player session is still a recent play
+    /// even before this device has written its first history entry.
+    private var guestRecentTracks: [Track] {
+        let history = localHistory.records.map(\.song)
+        if !history.isEmpty { return history }
+        if let current = player.currentTrack { return [current] }
+        return []
+    }
+
+    private var emptyGuestLibrary: some View {
+        VStack(spacing: Theme.Spacing.control) {
+            Image(systemName: "music.note.list")
+                .font(.system(size: 34, weight: .semibold))
+                .foregroundStyle(.tertiary)
+            Text("还没有播放记录")
+                .font(Theme.Typography.cardTitle)
+                .foregroundStyle(.secondary)
+        }
+        .frame(maxWidth: .infinity, minHeight: 260)
+    }
+
+    private func guestSection<Content: View>(title: LocalizedStringKey, destination: Destination,
+                                             @ViewBuilder content: () -> Content) -> some View {
+        VStack(alignment: .leading, spacing: Theme.Spacing.small) {
+            HStack {
+                Text(title)
+                    .font(Theme.Typography.sectionTitle)
+                Spacer()
+                Button {
+                    openDestination(destination)
+                } label: {
                     Image(systemName: "chevron.right")
-                        .font(.system(size: 12, weight: .semibold))
+                        .font(.system(size: 13, weight: .semibold))
                         .foregroundStyle(.tertiary)
+                        .frame(width: 32, height: 32)
                 }
+                .buttonStyle(.plain)
+                .accessibilityLabel("查看全部\(title)")
+            }
+            VStack(spacing: 0) {
+                content()
+            }
+            .background(Theme.LikedMusic.surface(colorScheme), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous)
+                .strokeBorder(.primary.opacity(0.05), lineWidth: 1))
+        }
+        .padding(.horizontal, phoneLayout.contentInset)
+        .padding(.top, Theme.Spacing.small)
+    }
+
+    private func guestTrackRow(_ track: Track, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            HStack(spacing: Theme.Spacing.control) {
+                CachedAsyncImage(url: track.album.picUrl?.resizedImageURL(96))
+                    .frame(width: 44, height: 44)
+                    .clipShape(RoundedRectangle(cornerRadius: Theme.Radius.small, style: .continuous))
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(title)
-                        .font(Theme.Typography.cardTitle)
-                    Text(subtitle)
+                    Text(track.name)
+                        .font(Theme.Typography.trackTitle)
+                        .lineLimit(1)
+                    Text(track.artistNames)
                         .font(Theme.Typography.caption)
                         .foregroundStyle(.secondary)
-                        .lineLimit(2)
+                        .lineLimit(1)
                 }
+                Spacer(minLength: 0)
             }
-            .padding(Theme.Spacing.component)
-            .frame(maxWidth: .infinity, minHeight: 112, alignment: .topLeading)
-            .background(Theme.LikedMusic.surface(colorScheme), in: RoundedRectangle(cornerRadius: 18, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous)
-                .strokeBorder(.primary.opacity(0.06), lineWidth: 1))
-            .contentShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+            .padding(.horizontal, Theme.Spacing.control)
+            .padding(.vertical, 8)
+            .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .accessibilityElement(children: .combine)
+    }
+
+    private func guestLink(title: LocalizedStringKey, icon: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Label(title, systemImage: icon)
+                .font(Theme.Typography.secondary.weight(.medium))
+                .lineLimit(1)
+                .padding(.horizontal, 12)
+                .frame(height: 40)
+                .background(Theme.LikedMusic.surface(colorScheme), in: Capsule())
+                .overlay(Capsule().strokeBorder(.primary.opacity(0.05), lineWidth: 1))
+        }
+        .buttonStyle(.plain)
     }
 
     private var noPluginPage: some View {
