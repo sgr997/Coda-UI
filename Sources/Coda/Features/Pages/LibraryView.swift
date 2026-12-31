@@ -9,9 +9,6 @@ struct LibraryView: View {
     @EnvironmentObject private var account: AccountStore
     @ObservedObject private var aggregate = AggregateMode.shared
     @ObservedObject private var plugins = PluginManager.shared
-    @ObservedObject private var localHistory = LocalPlaybackHistory.shared
-    @ObservedObject private var downloads = DownloadManager.shared
-    @ObservedObject private var player = PlayerService.shared
     @State private var showSettings = false
 
     var phoneLayout = PhonePageLayout()
@@ -74,8 +71,6 @@ struct LibraryView: View {
     private var libraryPage: some View {
         if plugins.plugins.isEmpty {
             noPluginPage
-        } else if LibraryAccountEntry.enabled.isEmpty {
-            guestLibraryPage
         } else {
             let entries = LibraryAccountEntry.enabled
             ProfileDetailPage(artworkBackdropURL: isPhone ? nil : entries.first?.avatarURL,
@@ -93,152 +88,6 @@ struct LibraryView: View {
                 .appTabRootTitleLift()
             }
         }
-    }
-
-    /// Logged-out library: show what this device actually has instead of a
-    /// sign-in prompt or a grid of empty shortcuts.
-    private var guestLibraryPage: some View {
-        let recent = guestRecentTracks
-        let downloaded = downloads.downloadedSongs()
-        let loginProvider = MusicProvider.allCases.first { $0.supports(.login) }
-        return ScenePreservingScrollView {
-            VStack(alignment: .leading, spacing: Theme.Spacing.section) {
-                AppTabRootTitleHeader(pageGapBelow: Theme.Spacing.section + Theme.Spacing.component)
-                if recent.isEmpty && downloaded.isEmpty {
-                    emptyGuestLibrary
-                } else {
-                    if !recent.isEmpty {
-                        guestSection(title: "最近播放", destination: .sidebar(.recents)) {
-                            ForEach(recent.prefix(4)) { track in
-                                guestTrackRow(track) {
-                                    player.play(tracks: recent, source: .none, startAt: track, context: .recents)
-                                }
-                            }
-                        }
-                    }
-                    if !downloaded.isEmpty {
-                        guestSection(title: "已下载", destination: .sidebar(.downloaded)) {
-                            ForEach(downloaded.prefix(3)) { track in
-                                guestTrackRow(track) {
-                                    player.play(tracks: downloaded, source: .none, startAt: track)
-                                }
-                            }
-                        }
-                    }
-                }
-                HStack(spacing: Theme.Spacing.control) {
-                    guestLink(title: "听歌报告", icon: "chart.pie.fill") {
-                        openDestination(.listeningReport)
-                    }
-                    guestLink(title: "探索音乐", icon: "safari.fill") {
-                        openDestination(.sidebar(.search))
-                    }
-                    if let provider = loginProvider {
-                        guestLink(title: "连接音乐平台", icon: "person.crop.circle.badge.plus") {
-                            showLogin = true
-                        }
-                        .accessibilityHint("登录\(provider.name)")
-                    }
-                }
-                .padding(.horizontal, phoneLayout.contentInset)
-                PlayerClearanceSpacer()
-            }
-            .appTabRootTitleLift()
-            .frame(maxWidth: .infinity, alignment: .leading)
-        }
-        .background(Theme.LikedMusic.background(colorScheme))
-        .task {
-            await localHistory.load()
-            await downloads.start()
-        }
-    }
-
-    /// A current track restored from the player session is still a recent play
-    /// even before this device has written its first history entry.
-    private var guestRecentTracks: [Track] {
-        let history = localHistory.records.map(\.song)
-        if !history.isEmpty { return history }
-        if let current = player.currentTrack { return [current] }
-        return []
-    }
-
-    private var emptyGuestLibrary: some View {
-        VStack(spacing: Theme.Spacing.control) {
-            Image(systemName: "music.note.list")
-                .font(.system(size: 34, weight: .semibold))
-                .foregroundStyle(.tertiary)
-            Text("还没有播放记录")
-                .font(Theme.Typography.cardTitle)
-                .foregroundStyle(.secondary)
-        }
-        .frame(maxWidth: .infinity, minHeight: 260)
-    }
-
-    private func guestSection<Content: View>(title: LocalizedStringKey, destination: Destination,
-                                             @ViewBuilder content: () -> Content) -> some View {
-        VStack(alignment: .leading, spacing: Theme.Spacing.small) {
-            HStack {
-                Text(title)
-                    .font(Theme.Typography.sectionTitle)
-                Spacer()
-                Button {
-                    openDestination(destination)
-                } label: {
-                    Image(systemName: "chevron.right")
-                        .font(.system(size: 13, weight: .semibold))
-                        .foregroundStyle(.tertiary)
-                        .frame(width: 32, height: 32)
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel("查看全部\(title)")
-            }
-            VStack(spacing: 0) {
-                content()
-            }
-            .background(Theme.LikedMusic.surface(colorScheme), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous)
-                .strokeBorder(.primary.opacity(0.05), lineWidth: 1))
-        }
-        .padding(.horizontal, phoneLayout.contentInset)
-        .padding(.top, Theme.Spacing.small)
-    }
-
-    private func guestTrackRow(_ track: Track, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            HStack(spacing: Theme.Spacing.control) {
-                CachedAsyncImage(url: track.album.picUrl?.resizedImageURL(96))
-                    .frame(width: 44, height: 44)
-                    .clipShape(RoundedRectangle(cornerRadius: Theme.Radius.small, style: .continuous))
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(track.name)
-                        .font(Theme.Typography.trackTitle)
-                        .lineLimit(1)
-                    Text(track.artistNames)
-                        .font(Theme.Typography.caption)
-                        .foregroundStyle(.secondary)
-                        .lineLimit(1)
-                }
-                Spacer(minLength: 0)
-            }
-            .padding(.horizontal, Theme.Spacing.control)
-            .padding(.vertical, 8)
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .accessibilityElement(children: .combine)
-    }
-
-    private func guestLink(title: LocalizedStringKey, icon: String, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            Label(title, systemImage: icon)
-                .font(Theme.Typography.secondary.weight(.medium))
-                .lineLimit(1)
-                .padding(.horizontal, 12)
-                .frame(height: 40)
-                .background(Theme.LikedMusic.surface(colorScheme), in: Capsule())
-                .overlay(Capsule().strokeBorder(.primary.opacity(0.05), lineWidth: 1))
-        }
-        .buttonStyle(.plain)
     }
 
     private var noPluginPage: some View {
