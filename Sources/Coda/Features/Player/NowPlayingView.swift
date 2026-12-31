@@ -331,10 +331,12 @@ struct NowPlayingView: View {
             controlLayer(animated: animated, offset: 165, showDelay: 0.05, hideDelay: 0.05) {
                 PlayerTransportControls(width: width, height: metrics.transportHeight)
             }
+            #if os(macOS)
             Color.clear.frame(height: metrics.transportGap)
             controlLayer(animated: animated, offset: 148, showDelay: 0.075, hideDelay: 0.025) {
                 volumeControl(rowHeight: metrics.volumeHeight, trackHeight: metrics.trackHeight)
             }
+            #endif
             Color.clear.frame(height: metrics.utilityGap)
             controlLayer(animated: animated, offset: 128, showDelay: 0.10, hideDelay: 0) {
                 utility().frame(height: metrics.utilityHeight)
@@ -489,9 +491,13 @@ struct NowPlayingView: View {
         let bottomPadding: CGFloat = 8
         let availableHeight = max(0, size.height - topPadding - bottomPadding)
         let metrics = ControlMetrics(width: contentWidth, equalizerEnabled: settings.equalizerFeatureEnabled)
-        let controlsHeight = metrics.progressHeight + metrics.progressGap
+        var controlsHeight = metrics.progressHeight + metrics.progressGap
             + metrics.transportHeight + metrics.transportGap
-            + metrics.volumeHeight + metrics.utilityGap + metrics.utilityHeight
+        #if os(iOS)
+        controlsHeight += metrics.utilityGap + metrics.utilityHeight
+        #else
+        controlsHeight += metrics.volumeHeight + metrics.utilityGap + metrics.utilityHeight
+        #endif
         let artworkAreaHeight = max(0, availableHeight - controlsHeight - iPadMetadataHeight - 32)
         let expandedCoverSize = max(0, min(width, artworkAreaHeight))
         let expandedArtworkFrame = CGRect(
@@ -968,9 +974,11 @@ struct NowPlayingView: View {
     private func iPadRegularLayout(size: CGSize) -> some View {
         #if os(macOS)
         let allowsHidingVolume = true
+        let allowsVolume = true
         let isFullScreenLayout = isDesktopFullScreenPlayer
         #else
         let allowsHidingVolume = false
+        let allowsVolume = false
         let isFullScreenLayout = false
         #endif
         // Cover, controls and gaps are solved together so tall viewports
@@ -981,7 +989,8 @@ struct NowPlayingView: View {
         let plan = NowPlayingSplitColumnPlan(size: size, metadataHeight: iPadMetadataHeight,
                                              allowsHidingVolume: allowsHidingVolume,
                                              isFullScreen: isFullScreenLayout,
-                                             footerHeight: requestedFooterHeight)
+                                             footerHeight: requestedFooterHeight,
+                                             allowsVolume: allowsVolume)
         let layout = plan.geometry
         let footerHeight = plan.footerHeight
         return HStack(spacing: 0) {
@@ -1439,7 +1448,9 @@ struct NowPlayingView: View {
                                trackHeight: metrics.trackHeight)
                 .frame(width: width)
             PlayerTransportControls(width: width)
+            #if os(macOS)
             volumeControl(rowHeight: metrics.volumeHeight, trackHeight: metrics.trackHeight)
+            #endif
             Group {
                 if settings.equalizerFeatureEnabled {
                     distributedFooterButtons(singleColumn: true)
