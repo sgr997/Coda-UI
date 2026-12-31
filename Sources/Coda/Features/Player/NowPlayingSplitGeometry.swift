@@ -102,7 +102,7 @@ struct NowPlayingSplitColumnPlan: Equatable {
     ///   - metadataHeight: the metadata row height at scale 1, including Dynamic Type.
     ///   - allowsHidingVolume: true where the system provides another volume control.
     init(size: CGSize, metadataHeight: CGFloat = Self.baseMetadataHeight,
-         allowsHidingVolume: Bool = false) {
+         allowsHidingVolume: Bool = false, allowsVolume: Bool = true) {
         let base = NowPlayingSplitGeometry(size: size, reservedLeftHeight: 0)
         let content = base.contentHeight
         let half = base.halfWidth
@@ -139,9 +139,9 @@ struct NowPlayingSplitColumnPlan: Equatable {
             return (cover(scale: s, volume: volume), s)
         }
 
-        var showsVolume = true
-        var solved = solve(volume: true)
-        if allowsHidingVolume && solved.cover < Self.volumeHidingCover {
+        var showsVolume = allowsVolume
+        var solved = solve(volume: showsVolume)
+        if allowsVolume && allowsHidingVolume && solved.cover < Self.volumeHidingCover {
             showsVolume = false
             solved = solve(volume: false)
         }
