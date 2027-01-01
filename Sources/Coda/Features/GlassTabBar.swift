@@ -393,7 +393,8 @@ struct IOSMiniPlayerBar: View {
     }
 
     private var miniPlayerWater: some View {
-        MiniPlayerWaterFill(isPlaying: state.snapshot.isPlaying) {
+        MiniPlayerWaterFill(isPlaying: state.snapshot.isPlaying,
+                            artworkURL: state.snapshot.current.picUrl) {
             let duration = player.duration
             return duration > 0 ? player.livePlaybackTime / duration : 0
         }
@@ -438,11 +439,13 @@ struct IOSMiniPlayerBar: View {
 /// the player clock so the surface moves without re-rendering the bar.
 private struct MiniPlayerWaterFill: View {
     let isPlaying: Bool
+    let artworkURL: String?
     var waveHeight: CGFloat = 2
     let progressProvider: () -> Double
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.scenePhase) private var scenePhase
     @State private var visible = false
+    @State private var colors = ArtworkColors.fallback
 
     private func clamped(_ value: Double) -> Double {
         value.isFinite ? min(1, max(0, value)) : 0
@@ -465,7 +468,7 @@ private struct MiniPlayerWaterFill: View {
                 }
                 water.addLine(to: CGPoint(x: size.width, y: size.height))
                 water.closeSubpath()
-                drawing.fill(water, with: .color(Theme.accent.opacity(0.18)))
+                drawing.fill(water, with: .color(colors.primary.opacity(0.24)))
                 if progress > 0.001, progress < 0.999 {
                     var line = Path()
                     line.move(to: CGPoint(x: 0, y: level))
@@ -473,13 +476,21 @@ private struct MiniPlayerWaterFill: View {
                         let y = level + amplitude * sin(x / size.width * .pi * 4 + phase)
                         line.addLine(to: CGPoint(x: x, y: y))
                     }
-                    drawing.stroke(line, with: .color(Theme.accent.opacity(0.55)),
+                    drawing.stroke(line, with: .color(colors.primary.opacity(0.62)),
                                    style: StrokeStyle(lineWidth: 1, lineCap: .round))
                 }
             }
         }
         .onAppear { visible = true }
         .onDisappear { visible = false }
+        .task(id: artworkURL) {
+            guard let artworkURL, let url = URL(string: artworkURL),
+                  let image = await ImageCache.shared.image(for: url) else {
+                colors = .fallback
+                return
+            }
+            colors = await ArtworkPalette.extractAsync(from: image, cacheKey: url.absoluteString)
+        }
     }
 }
 
