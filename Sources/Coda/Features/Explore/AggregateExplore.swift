@@ -173,10 +173,12 @@ final class ExploreCategoryModel: ObservableObject {
                     guard generation == request else { continue }
                     switch result {
                     case .success(let page):
+                        RunLog.info(.plugin, "探索 \(key.source.provider.rawValue) \(key.source.feed.id) 返回 \(page.playlists.count) 条")
                         rounds[round][key] = page.playlists
                         states[key]?.next = page.next
                         mix()
                     case .failure(let error):
+                        RunLog.warning(.plugin, "探索 \(key.source.provider.rawValue) \(key.source.feed.id) 失败：\(error.localizedDescription)")
                         states[key]?.error = error.localizedDescription
                     }
                 }
