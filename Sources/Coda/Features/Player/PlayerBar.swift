@@ -983,6 +983,7 @@ struct PlayerTransportControls: View {
     var height: CGFloat = 64
     /// The split player lets glyphs grow with its cover.
     var maxGlyphScale: CGFloat = 1
+    var audiobookMode: Bool = false
 
     private var glyphScale: CGFloat { min(maxGlyphScale, width / 280) }
 
@@ -1011,6 +1012,9 @@ struct PlayerTransportControls: View {
     }
 
     var body: some View {
+        if audiobookMode {
+            AudiobookTransportRow(width: width, height: height, glyphScale: glyphScale)
+        } else {
         HStack(spacing: 0) {
             PlayerTransportButton(
                 icon: player.isFMMode ? "trash" : orderIcon,
@@ -1033,6 +1037,81 @@ struct PlayerTransportControls: View {
                                   active: player.repeatMode != .off, disabled: player.isFMMode,
                                   action: player.cycleRepeatMode)
         }
+        }
+    }
+}
+
+private struct AudiobookTransportRow: View {
+    @EnvironmentObject private var player: PlayerService
+    let width: CGFloat
+    let height: CGFloat
+    let glyphScale: CGFloat
+    private let rates: [Double] = [0.75, 1, 1.25, 1.5, 2]
+
+    private var rateLabel: String {
+        let value = player.audiobookRate
+        return value == value.rounded() ? "\(Int(value))×" : String(format: "%.2g×", value)
+    }
+
+    var body: some View {
+        HStack(spacing: 0) {
+            Menu {
+                ForEach(rates, id: \.self) { rate in
+                    Button {
+                        player.setAudiobookRate(rate)
+                    } label: {
+                        if rate == player.audiobookRate {
+                            Label(rateTitle(rate), systemImage: "checkmark")
+                        } else {
+                            Text(rateTitle(rate))
+                        }
+                    }
+                }
+            } label: {
+                Text(rateLabel)
+                    .font(.system(size: 15 * glyphScale, weight: .semibold))
+                    .foregroundStyle(PlayerControlAppearance.tint)
+                    .frame(width: width / 5, height: height)
+                    .contentShape(Rectangle())
+            }
+            .accessibilityLabel("播放速度")
+
+            PlayerTransportButton(icon: "gobackward.15", label: "快退15秒",
+                                  size: 24 * glyphScale, width: width / 5, height: height) {
+                player.skipAudiobook(by: -15)
+            }
+            PlayerPlayPauseButton(isPlaying: player.isPlaying, isLoading: player.showsPlaybackLoading,
+                                  size: 40 * glyphScale, width: width / 5, height: height,
+                                  action: player.togglePlayPause)
+            PlayerTransportButton(icon: "goforward.30", label: "快进30秒",
+                                  size: 24 * glyphScale, width: width / 5, height: height) {
+                player.skipAudiobook(by: 30)
+            }
+            Menu {
+                Button("添加当前进度") { player.addAudiobookBookmark() }
+                ForEach(player.audiobookBookmarks) { bookmark in
+                    Button(Self.clock(bookmark.position)) {
+                        player.jumpToAudiobookBookmark(bookmark)
+                    }
+                }
+            } label: {
+                Image(systemName: "bookmark")
+                    .font(.system(size: 20 * glyphScale, weight: .semibold))
+                    .foregroundStyle(PlayerControlAppearance.tint)
+                    .frame(width: width / 5, height: height)
+                    .contentShape(Rectangle())
+            }
+            .accessibilityLabel("书签")
+        }
+    }
+
+    private func rateTitle(_ rate: Double) -> String {
+        rate == rate.rounded() ? "\(Int(rate))×" : String(format: "%.2g×", rate)
+    }
+
+    private static func clock(_ seconds: TimeInterval) -> String {
+        let total = max(0, Int(seconds.rounded()))
+        return String(format: "%d:%02d", total / 60, total % 60)
     }
 }
 

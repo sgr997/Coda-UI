@@ -304,13 +304,15 @@ struct NowPlayingView: View {
             }
             Color.clear.frame(height: metrics.progressGap)
             controlLayer(animated: animated, offset: 165, showDelay: 0.05, hideDelay: 0.05) {
-                PlayerTransportControls(width: width, height: metrics.transportHeight)
+                PlayerTransportControls(width: width, height: metrics.transportHeight, audiobookMode: player.isAudiobookMode)
             }
             Color.clear.frame(height: metrics.transportGap)
+            #if os(macOS)
             controlLayer(animated: animated, offset: 148, showDelay: 0.075, hideDelay: 0.025) {
                 volumeControl(rowHeight: metrics.volumeHeight, trackHeight: metrics.trackHeight)
             }
             Color.clear.frame(height: metrics.utilityGap)
+            #endif
             controlLayer(animated: animated, offset: 128, showDelay: 0.10, hideDelay: 0) {
                 utility().frame(height: metrics.utilityHeight)
             }
@@ -881,7 +883,14 @@ struct NowPlayingView: View {
         // Cover, controls and gaps are solved together so tall viewports
         // scale and center the column instead of leaving a hole above the footer.
         let plan = NowPlayingSplitColumnPlan(size: size, metadataHeight: iPadMetadataHeight,
-                                             allowsHidingVolume: allowsHidingVolume)
+                                             allowsHidingVolume: allowsHidingVolume,
+                                             allowsVolume: {
+                                                 #if os(macOS)
+                                                 true
+                                                 #else
+                                                 false
+                                                 #endif
+                                             }())
         let layout = plan.geometry
         let footerHeight = plan.footerHeight
         return HStack(spacing: 0) {
@@ -1169,7 +1178,7 @@ struct NowPlayingView: View {
                                    trackHeight: trackHeight)
                     .padding(.bottom, plan.progressGap)
                 PlayerTransportControls(width: controlsWidth, height: plan.transportHeight,
-                                        maxGlyphScale: plan.scale)
+                                        maxGlyphScale: plan.scale, audiobookMode: player.isAudiobookMode)
                 if plan.showsVolume {
                     volumeControl(rowHeight: plan.volumeHeight, trackHeight: trackHeight)
                         .padding(.top, plan.transportGap)
@@ -1239,8 +1248,10 @@ struct NowPlayingView: View {
             NowPlayingScrubber(showsRemainingTime: true, rowHeight: metrics.progressHeight,
                                trackHeight: metrics.trackHeight)
                 .frame(width: width)
-            PlayerTransportControls(width: width)
+            PlayerTransportControls(width: width, audiobookMode: player.isAudiobookMode)
+            #if os(macOS)
             volumeControl(rowHeight: metrics.volumeHeight, trackHeight: metrics.trackHeight)
+            #endif
             HStack {
                 CurrentPlaybackDeviceButton(showsName: false)
                 Spacer()
