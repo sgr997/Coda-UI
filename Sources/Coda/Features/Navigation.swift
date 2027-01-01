@@ -194,7 +194,6 @@ enum Destination: Hashable {
     case search(String)
     case searchKind(SearchKindRoute)
     case qqBrowse(QQMusicBrowseKind)
-    case exploreCategory(String)
     case aggregate(AggregatePage)
     case platformPlaylists(MusicProvider)
     case recentCollections
@@ -325,8 +324,6 @@ struct DestinationsModifier: ViewModifier {
             SearchKindView(route: route)
         case .qqBrowse(let kind):
             QQMusicBrowseView(kind: kind)
-        case .exploreCategory(let category):
-            ExploreCategoryView(category: category)
         case .aggregate(let page):
             AggregatePageView(page: page)
         case .platformPlaylists(let provider):

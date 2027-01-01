@@ -1152,9 +1152,6 @@ struct MainWindow: View {
                 if mountedSlots.contains(.home) {
                     slotPage(.home, size: size) { HomeView() }
                 }
-                if mountedSlots.contains(.explore) {
-                    slotPage(.explore, size: size) { ExploreView().id(accountSession.sessionRevision) }
-                }
                 if mountedSlots.contains(.search) {
                     slotPage(.search, size: size) {
                         SearchView(query: "", focusRequested: $searchFocusRequested).id(accountSession.sessionRevision)
@@ -1177,7 +1174,6 @@ struct MainWindow: View {
                 }
                 #else
                 tabPage(.home, size: size) { HomeView() }
-                tabPage(.explore, size: size) { ExploreView().id(accountSession.sessionRevision) }
                 tabPage(.search, size: size) {
                     SearchView(query: "", focusRequested: $searchFocusRequested).id(accountSession.sessionRevision)
                 }
@@ -1662,7 +1658,7 @@ struct MainWindow: View {
             case .home:
                 openShortcut(.tab(.home))
             case .explore:
-                openShortcut(.tab(.explore))
+                openShortcut(.tab(.home))
             case .search:
                 openShortcut(.tab(.search))
             case .account:
@@ -1791,7 +1787,6 @@ private extension Destination {
             return trimmed.isEmpty ? String(localized: "搜索") : trimmed
         case .searchKind(let route): return String(localized: String.LocalizationValue(route.kind.rawValue))
         case .qqBrowse: return String(localized: "相关推荐")
-        case .exploreCategory(let category): return category
         case .aggregate(let page): return page.title
         case .platformPlaylists(let provider): return provider.name
         case .recentCollections: return String(localized: "继续播放")
@@ -2965,7 +2960,7 @@ struct SidebarDestinationView: View {
         case .home:
             HomeView()
         case .explore:
-            ExploreView().id(account.sessionRevision)
+            HomeView()
         case .fm:
             FMView()
         case .account:

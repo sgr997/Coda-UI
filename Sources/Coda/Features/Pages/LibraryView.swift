@@ -7,6 +7,8 @@ struct LibraryView: View {
     @Environment(\.openDestination) private var openDestination
     @EnvironmentObject private var account: AccountStore
     @ObservedObject private var aggregate = AggregateMode.shared
+    @ObservedObject private var localSaved = LocalSavedPlaylists.shared
+    @ObservedObject private var localSavedAlbums = LocalSavedAlbums.shared
     @State private var showSettings = false
 
     var phoneLayout = PhonePageLayout()
@@ -79,10 +81,67 @@ struct LibraryView: View {
                 accountHeader
                     .padding(.horizontal, phoneLayout.contentInset)
                     .padding(.top, Theme.Spacing.component)
+                if !localSavedEntries.isEmpty { localSavedShelf }
                 if !aggregate.providers.isEmpty { AggregateLibrarySections() }
                 PlayerClearanceSpacer()
             }
             .appTabRootTitleLift()
+        }
+    }
+
+    private enum LocalSavedKind { case playlist, album }
+
+    private struct LocalSavedEntry: Identifiable {
+        let kind: LocalSavedKind
+        let savedID: Int
+        let name: String
+        let coverURL: String?
+        let trackCount: Int
+        let provider: MusicProvider
+        var id: String { "\(kind)-\(provider.rawValue)-\(savedID)" }
+    }
+
+    private var localSavedEntries: [LocalSavedEntry] {
+        localSaved.items.map {
+            LocalSavedEntry(kind: .playlist, savedID: $0.id, name: $0.name, coverURL: $0.coverURL,
+                            trackCount: $0.trackCount, provider: $0.musicProvider)
+        } + localSavedAlbums.items.map {
+            LocalSavedEntry(kind: .album, savedID: $0.id, name: $0.name, coverURL: $0.coverURL,
+                            trackCount: $0.trackCount, provider: $0.musicProvider)
+        }
+    }
+
+    private var localSavedShelf: some View {
+        VStack(alignment: .leading, spacing: HomeLayout.headerSpacing) {
+            SectionHeader(title: "本地收藏")
+                .padding(.horizontal, phoneLayout.contentInset)
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: Theme.Spacing.component) {
+                    ForEach(localSavedEntries) { item in
+                        NavigationLink(value: item.kind == .playlist ? Destination.playlist(item.savedID) : Destination.album(item.savedID)) {
+                            PlaylistCoverCard(playlist: PlaylistSummary(id: item.savedID, name: item.name,
+                                                                         coverURL: item.coverURL,
+                                                                         trackCount: item.trackCount),
+                                              size: Theme.Layout.cardSize,
+                                              cornerRadius: Theme.Radius.cover,
+                                              badge: item.provider)
+                        }
+                        .buttonStyle(.plain)
+                        .contextMenu {
+                            Button(role: .destructive) {
+                                if item.kind == .playlist {
+                                    localSaved.remove(item.savedID, provider: item.provider)
+                                } else {
+                                    localSavedAlbums.remove(item.savedID, provider: item.provider)
+                                }
+                            } label: {
+                                Label("移除本地收藏", systemImage: "trash")
+                            }
+                        }
+                    }
+                }
+                .padding(.horizontal, phoneLayout.contentInset)
+            }
         }
     }
 

@@ -701,15 +701,6 @@ struct PluginIndexesView: View {
                         Text(index.url).font(Theme.Typography.caption).foregroundStyle(.secondary)
                     }
                 }
-                Section {
-                    Button {
-                        address = ""
-                        showsAdd = true
-                    } label: {
-                        Label("添加插件源…", systemImage: "plus")
-                    }
-                    if isAdding { ProgressView() }
-                }
             }
             .pageFormRows()
         }
@@ -718,6 +709,18 @@ struct PluginIndexesView: View {
         #if os(iOS)
         .navigationBarTitleDisplayMode(.inline)
         #endif
+        .toolbar {
+            ToolbarItem(placement: .primaryAction) {
+                Button {
+                    address = ""
+                    showsAdd = true
+                } label: {
+                    Image(systemName: "plus")
+                }
+                .disabled(isAdding)
+                .accessibilityLabel("添加插件源")
+            }
+        }
         .refreshable { await manager.refreshIndexes() }
         .alert("添加插件源", isPresented: $showsAdd) {
             TextField("https://…/index.json", text: $address)

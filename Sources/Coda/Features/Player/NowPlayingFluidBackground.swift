@@ -11,6 +11,7 @@ struct NowPlayingFluidBackground: View {
     let artworkKey: String?
     let colors: ArtworkColors
     let playing: Bool
+    var showsArtwork = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.colorSchemeContrast) private var contrast
@@ -32,13 +33,51 @@ struct NowPlayingFluidBackground: View {
     }
 
     var body: some View {
-        FluidBackgroundSurface(artwork: artwork, artworkKey: artworkKey, colors: colors,
-            running: playing && !reduceMotion && allowsAnimation && visibility.isVisible,
-            dark: colorScheme == .dark, increasedContrast: contrast == .increased,
-            reduceMotion: reduceMotion)
-            .allowsHitTesting(false)
-            .accessibilityHidden(true)
-            .ignoresSafeArea()
+        ZStack {
+            FluidBackgroundSurface(artwork: artwork, artworkKey: artworkKey, colors: colors,
+                running: playing && !reduceMotion && allowsAnimation && visibility.isVisible,
+                dark: colorScheme == .dark, increasedContrast: contrast == .increased,
+                reduceMotion: reduceMotion)
+            if showsArtwork, let artwork {
+                GeometryReader { geo in
+                    let bannerHeight = geo.size.height * 0.62
+                    ZStack(alignment: .top) {
+                        Image(platformImage: artwork)
+                            .resizable()
+                            .aspectRatio(contentMode: .fill)
+                            .frame(width: geo.size.width, height: bannerHeight)
+                            .clipped()
+                            .mask(
+                                LinearGradient(
+                                    stops: [
+                                        .init(color: .black, location: 0),
+                                        .init(color: .black, location: 0.68),
+                                        .init(color: .black.opacity(0.55), location: 0.86),
+                                        .init(color: .clear, location: 1)
+                                    ],
+                                    startPoint: .top,
+                                    endPoint: .bottom
+                                )
+                            )
+                        LinearGradient(
+                            stops: [
+                                .init(color: .black.opacity(0.22), location: 0),
+                                .init(color: .clear, location: 0.34),
+                                .init(color: .clear, location: 0.62),
+                                .init(color: .black.opacity(0.30), location: 0.82),
+                                .init(color: .clear, location: 1)
+                            ],
+                            startPoint: .top,
+                            endPoint: .bottom
+                        )
+                        .frame(width: geo.size.width, height: bannerHeight)
+                    }
+                }
+            }
+        }
+        .ignoresSafeArea()
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
     }
 }
 

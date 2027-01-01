@@ -128,15 +128,21 @@ struct AppleMusicLyricsColumn: View {
                                 isBrowsing: isUserScrolling,
                                 isSeekTarget: seekFeedback?.index == index,
                                 fontSize: fontSize,
-                                viewportHeight: viewport.size.height
-                            ) {
-                                seekFeedback = LyricSeekFeedback(
-                                    index: index, revision: cursor.seekRevision &+ 1
-                                )
-                                player.seek(to: line.time - player.lyricsTimeOffset)
-                                isUserScrolling = false
-                                follow(index, proxy: proxy, height: viewport.size.height, animated: true, isManualSeek: true)
-                            }
+                                viewportHeight: viewport.size.height,
+                                onTap: {
+                                    if lyricsInterface?.isVisible == false {
+                                        lyricsInterface?.onInteraction()
+                                    }
+                                },
+                                onLongPress: {
+                                    seekFeedback = LyricSeekFeedback(
+                                        index: index, revision: cursor.seekRevision &+ 1
+                                    )
+                                    player.seek(to: line.time - player.lyricsTimeOffset)
+                                    isUserScrolling = false
+                                    follow(index, proxy: proxy, height: viewport.size.height, animated: true, isManualSeek: true)
+                                }
+                            )
                             // Rows only re-render when their own visual inputs
                             // change; a line change touches a handful of rows.
                             .equatable()
@@ -177,7 +183,7 @@ struct AppleMusicLyricsColumn: View {
                     #if os(iOS)
                     .background {
                         // A background receives only unclaimed taps, which
-                        // toggle the controls. Lyric buttons only seek.
+                        // toggle the controls. Lyric taps never seek.
                         Color.clear
                             .contentShape(Rectangle())
                             .onTapGesture { lyricsInterface?.onInteraction() }
@@ -838,7 +844,8 @@ private struct AppleMusicLyricRow: View, Equatable {
     let isSeekTarget: Bool
     let fontSize: CGFloat
     let viewportHeight: CGFloat
-    let seek: () -> Void
+    let onTap: () -> Void
+    let onLongPress: () -> Void
 
     @EnvironmentObject private var settings: SettingsManager
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -927,7 +934,7 @@ private struct AppleMusicLyricRow: View, Equatable {
     }
 
     var body: some View {
-        Button(action: seek) {
+        Button(action: onTap) {
             VStack(alignment: horizontalAlignment, spacing: 0) {
                 romanization
                 // Keep the typesetting constant and animate a transform instead
@@ -962,8 +969,9 @@ private struct AppleMusicLyricRow: View, Equatable {
             .contentShape(Rectangle())
         }
         .buttonStyle(LyricPressButtonStyle(isSeekTarget: isSeekTarget))
+        .simultaneousGesture(LongPressGesture(minimumDuration: 0.45).onEnded { _ in onLongPress() })
         .accessibilityAddTraits(isActive ? [.isSelected] : [])
-        .accessibilityHint("跳转到这句歌词")
+        .accessibilityHint("长按跳转到这句歌词")
         .animation(reduceMotion ? nil : .easeOut(duration: 0.35), value: isBrowsing)
     }
 }

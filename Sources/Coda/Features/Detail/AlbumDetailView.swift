@@ -9,6 +9,7 @@ struct AlbumDetailView: View {
     @State private var otherAlbumArtistID: Int?
     private var otherAlbums: [AlbumSummary] { otherAlbumPages.items.filter { $0.id != albumID } }
     @State private var isSubscribed = false
+    @ObservedObject private var localSaved = LocalSavedAlbums.shared
     @State private var isLoading = true
     @State private var errorMessage: String?
     @State private var showFullDescription = false
@@ -220,6 +221,13 @@ struct AlbumDetailView: View {
         .toolbar {
             if usesPlaylistStyle, let album {
                 ToolbarItem(placement: .topBarTrailing) {
+                    Button { toggleLocalFavorite(album) } label: {
+                        Image(systemName: localSaved.contains(albumID, provider: provider) ? "star.fill" : "star")
+                    }
+                    .tint(.primary)
+                    .accessibilityLabel(localSaved.contains(albumID, provider: provider) ? "取消本地收藏" : "本地收藏")
+                }
+                ToolbarItem(placement: .topBarTrailing) {
                     Menu {
                         Button {
                             withAnimation(.spring(response: 0.28, dampingFraction: 0.88)) {
@@ -387,6 +395,13 @@ struct AlbumDetailView: View {
         }
     }
 
+    private func toggleLocalFavorite(_ album: AlbumDetail) {
+        let saved = localSaved.contains(albumID, provider: provider)
+        localSaved.toggle(id: albumID, name: album.name, coverURL: album.picUrl,
+                          trackCount: tracks.count, provider: provider)
+        ToastCenter.shared.show(saved ? String(localized: "已取消本地收藏") : String(localized: "已本地收藏"))
+    }
+
     @ViewBuilder
     private func albumMoreMenuItems(_ album: AlbumDetail) -> some View {
         if let artist = album.artist {
@@ -397,6 +412,12 @@ struct AlbumDetailView: View {
         if let description = album.description, !description.isEmpty {
             Button { showFullDescription = true } label: {
                 Label("专辑简介", systemImage: "text.alignleft")
+            }
+        }
+        if !usesPlaylistStyle {
+            Button { toggleLocalFavorite(album) } label: {
+                Label(localSaved.contains(albumID, provider: provider) ? "取消本地收藏" : "本地收藏",
+                      systemImage: localSaved.contains(albumID, provider: provider) ? "star.fill" : "star")
             }
         }
         PlatformPageMenu(page: page(album), replace: replaceDestination)

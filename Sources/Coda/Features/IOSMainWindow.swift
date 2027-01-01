@@ -1115,17 +1115,7 @@ public struct IOSMainWindow: View {
                     .environment(\.isMainTabVisible, nativeTab == .home && !activeCoverFlow && !PlayerChromeState.shared.showNowPlaying)
                     .transformPreference(AppPageColorSchemeKey.self) { if nativeTab != .home { $0 = .none } }
             }
-            Tab("探索", systemImage: "safari", value: .explore) {
-                tabStack(.explore) { ExploreView().id(account.sessionRevision) }
-                    .environment(\.isMainTabVisible, nativeTab == .explore && !activeCoverFlow && !PlayerChromeState.shared.showNowPlaying)
-                    .transformPreference(AppPageColorSchemeKey.self) { if nativeTab != .explore { $0 = .none } }
-            }
-            Tab("搜索", systemImage: "magnifyingglass", value: .search) {
-                tabStack(.search) { SearchView(query: "").id(account.sessionRevision) }
-                    .environment(\.isMainTabVisible, nativeTab == .search && !activeCoverFlow && !PlayerChromeState.shared.showNowPlaying)
-                    .transformPreference(AppPageColorSchemeKey.self) { if nativeTab != .search { $0 = .none } }
-            }
-            Tab(value: .library, role: .search) {
+            Tab(value: .library) {
                 tabStack(.library) { LibraryView(showLogin: $showLogin) }
                     .environment(\.isMainTabVisible, nativeTab == .library && !activeCoverFlow && !PlayerChromeState.shared.showNowPlaying)
                     .transformPreference(AppPageColorSchemeKey.self) { if nativeTab != .library { $0 = .none } }
@@ -1135,6 +1125,17 @@ public struct IOSMainWindow: View {
                 } icon: {
                     Image(uiImage: LibraryStackIcon.tabBarImage)
                         .renderingMode(.template)
+                }
+            }
+            Tab(value: .search, role: .search) {
+                tabStack(.search) { SearchView(query: "").id(account.sessionRevision) }
+                    .environment(\.isMainTabVisible, nativeTab == .search && !activeCoverFlow && !PlayerChromeState.shared.showNowPlaying)
+                    .transformPreference(AppPageColorSchemeKey.self) { if nativeTab != .search { $0 = .none } }
+            } label: {
+                Label {
+                    Text("搜索")
+                } icon: {
+                    Image(systemName: "magnifyingglass")
                 }
             }
         }
@@ -1157,7 +1158,6 @@ public struct IOSMainWindow: View {
             let width = proxy.size.width + proxy.safeAreaInsets.leading + proxy.safeAreaInsets.trailing
             ZStack {
                 page(.home, width: width) { tabStack(.home) { HomeView() } }
-                page(.explore, width: width) { tabStack(.explore) { ExploreView().id(account.sessionRevision) } }
                 page(.library, width: width) { tabStack(.library) { LibraryView(showLogin: $showLogin) } }
                 page(.search, width: width) { tabStack(.search) { SearchView(query: "").id(account.sessionRevision) } }
             }

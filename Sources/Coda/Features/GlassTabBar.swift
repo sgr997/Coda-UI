@@ -10,9 +10,8 @@ extension IOSTab {
     /// Bottom navigation order shared by iPhone and compact windows.
     static let barItems: [GlassTabBar.Item] = [
         .init(tab: .home, title: "推荐", icon: "house"),
-        .init(tab: .explore, title: "探索", icon: "safari"),
-        .init(tab: .search, title: "搜索", icon: "magnifyingglass"),
         .init(tab: .library, title: "音乐库", icon: NavigationSymbol.library),
+        .init(tab: .search, title: "搜索", icon: "magnifyingglass"),
     ]
 }
 
@@ -1391,7 +1390,7 @@ enum LandscapeShortcut: Hashable {
     case tab(IOSTab)
     case library(Destination)
 
-    static let leading: [LandscapeShortcut] = [.tab(.home), .tab(.explore), .tab(.library), .tab(.search)]
+    static let leading: [LandscapeShortcut] = [.tab(.home), .tab(.library), .tab(.search)]
     static let trailing: [LandscapeShortcut] = [.library(.likedSongs), .library(.cloud), .library(.downloaded), .library(.collections)]
 
     var icon: String {

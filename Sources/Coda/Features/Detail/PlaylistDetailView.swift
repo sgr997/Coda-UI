@@ -57,6 +57,7 @@ struct PlaylistDetailView: View {
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     @Environment(\.colorScheme) private var colorScheme
     @State private var showFullDescription = false
+    @ObservedObject private var localSaved = LocalSavedPlaylists.shared
     @State private var isSubscribing = false
     @State private var isDeleting = false
     @State private var confirmDelete = false
@@ -312,6 +313,13 @@ struct PlaylistDetailView: View {
         .toolbar {
             if usesPhoneHeader, let detail = displayedDetail {
                 ToolbarItem(placement: .topBarTrailing) {
+                    Button { toggleLocalFavorite(detail) } label: {
+                        Image(systemName: localSaved.contains(playlistID, provider: provider) ? "star.fill" : "star")
+                    }
+                    .tint(.primary)
+                    .accessibilityLabel(localSaved.contains(playlistID, provider: provider) ? "取消本地收藏" : "本地收藏")
+                }
+                ToolbarItem(placement: .topBarTrailing) {
                     Menu {
                         Button {
                             withAnimation(.spring(response: 0.28, dampingFraction: 0.88)) {
@@ -435,11 +443,24 @@ struct PlaylistDetailView: View {
         .accessibilityIdentifier("playlistMoreActions")
     }
 
+    private func toggleLocalFavorite(_ detail: PlaylistDetail) {
+        let saved = localSaved.contains(playlistID, provider: provider)
+        localSaved.toggle(id: playlistID, name: detail.name, coverURL: detail.coverURL,
+                          trackCount: detail.trackCount, provider: provider)
+        ToastCenter.shared.show(saved ? String(localized: "已取消本地收藏") : String(localized: "已本地收藏"))
+    }
+
     @ViewBuilder
     private func playlistMoreMenuItems(_ detail: PlaylistDetail) -> some View {
         if let description = detail.description, !description.isEmpty {
             Button { showFullDescription = true } label: {
                 Label("歌单简介", systemImage: "text.alignleft")
+            }
+        }
+        if !usesPhoneHeader {
+            Button { toggleLocalFavorite(detail) } label: {
+                Label(localSaved.contains(playlistID, provider: provider) ? "取消本地收藏" : "本地收藏",
+                      systemImage: localSaved.contains(playlistID, provider: provider) ? "star.fill" : "star")
             }
         }
         if isLikedPlaylist, provider.supports(.intelligenceList) {

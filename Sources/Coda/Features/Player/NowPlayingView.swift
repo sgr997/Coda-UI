@@ -224,7 +224,8 @@ struct NowPlayingView: View {
         #endif
         // The flowing background rests while the motion cover hides it.
         return NowPlayingFluidBackground(artwork: artworkImage, artworkKey: player.currentTrack?.album.picUrl,
-                                         colors: colors, playing: player.isPlaying && !immersive)
+                                         colors: colors, playing: player.isPlaying && !immersive,
+                                         showsArtwork: usesPortraitLayout(size: size) && portraitShowsArtwork)
             .environment(\.colorScheme, backgroundColorScheme)
             #if os(iOS)
             .overlay {
@@ -415,6 +416,27 @@ struct NowPlayingView: View {
     }
 
     #if os(iOS)
+    private func portraitFullBleedArtwork(size: CGSize) -> some View {
+        ZStack {
+            NowPlayingPortraitArtwork(image: artworkImage, isArtworkPage: true, isPlaying: false)
+                .frame(width: size.width, height: size.height)
+            LinearGradient(
+                stops: [
+                    .init(color: .black.opacity(0.28), location: 0),
+                    .init(color: .clear, location: 0.28),
+                    .init(color: .clear, location: 0.52),
+                    .init(color: .black.opacity(0.45), location: 0.78),
+                    .init(color: .black.opacity(0.82), location: 1)
+                ],
+                startPoint: .top,
+                endPoint: .bottom
+            )
+        }
+        .ignoresSafeArea()
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
+    }
+
     /// Shared vertical composition for iPad portrait and iPhone. The viewport
     /// reuses the landscape panels while the controls keep their own space.
     private func portraitLayout(size: CGSize) -> some View {
@@ -501,12 +523,7 @@ struct NowPlayingView: View {
         #endif
         let artworkAreaHeight = max(0, availableHeight - controlsHeight - iPadMetadataHeight - 32)
         let expandedCoverSize = max(0, min(width, artworkAreaHeight))
-        let expandedArtworkFrame = CGRect(
-            x: (width - expandedCoverSize) / 2,
-            y: (artworkAreaHeight - expandedCoverSize) / 2,
-            width: expandedCoverSize,
-            height: expandedCoverSize
-        )
+        let expandedArtworkFrame = CGRect(x: 0, y: -topPadding, width: size.width, height: artworkAreaHeight + topPadding)
         return ZStack(alignment: .bottom) {
             // Keep the lyric viewport alive across artwork toggles. Recreating
             // its native text hosts during the transition stalls the first frames.
@@ -578,12 +595,15 @@ struct NowPlayingView: View {
             .accessibilityHidden(showsFullControls && portraitControlsCollapsed)
         }
         .frame(width: width)
+        .frame(width: size.width)
         .overlay {
-            portraitSharedArtwork(
-                expanded: showsArtwork,
-                expandedFrame: expandedArtworkFrame,
-                headerLeading: (width - contentWidth) / 2
-            )
+            if !showsArtwork {
+                portraitSharedArtwork(
+                    expanded: false,
+                    expandedFrame: expandedArtworkFrame,
+                    headerLeading: (width - contentWidth) / 2
+                )
+            }
         }
         .padding(.top, topPadding)
         .padding(.bottom, bottomPadding)
@@ -639,24 +659,27 @@ struct NowPlayingView: View {
     /// hidden duplicate view tree or PreferenceKey loop is needed.
     private func portraitArtworkContent(width: CGFloat, availableHeight: CGFloat, controlsHeight: CGFloat, coverSize: CGFloat, isMarqueeActive: Bool = true) -> some View {
         let controlsWidth = portraitControlsWidth(availableWidth: width)
+        let bannerHeight = max(0, availableHeight * 0.62)
         return VStack(spacing: 0) {
-            portraitArtworkLink(size: coverSize, expanded: true)
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-            NowPlayingTrackInfoRow(
-                onOpenDestination: openTrackDestination,
-                largeMetadata: true,
-                usesPortraitHeaderSizing: true,
-                movesMoreToDeviceRow: true,
-                showsMoreBesideFavorite: true,
-                metadataWidth: max(0, controlsWidth - portraitMetadataActionsWidth),
-                isMarqueeActive: isMarqueeActive,
-                onAddToPlaylist: togglePlaylistPanel
-            )
-            .frame(width: controlsWidth, alignment: .leading)
-            .frame(minHeight: iPadMetadataHeight)
-            .fixedSize(horizontal: false, vertical: true)
-            .padding(.top, 20)
-            .padding(.bottom, 12)
+            ZStack(alignment: .bottom) {
+                portraitArtworkLink(size: coverSize, expanded: true)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                NowPlayingTrackInfoRow(
+                    onOpenDestination: openTrackDestination,
+                    largeMetadata: true,
+                    usesPortraitHeaderSizing: true,
+                    movesMoreToDeviceRow: true,
+                    showsMoreBesideFavorite: true,
+                    metadataWidth: max(0, controlsWidth - portraitMetadataActionsWidth),
+                    isMarqueeActive: isMarqueeActive,
+                    onAddToPlaylist: togglePlaylistPanel
+                )
+                .frame(width: controlsWidth, alignment: .leading)
+                .fixedSize(horizontal: false, vertical: true)
+                .padding(.bottom, 52)
+            }
+            .frame(height: bannerHeight)
+            Spacer(minLength: 0)
             Color.clear.frame(height: controlsHeight)
                 .accessibilityHidden(true)
         }
@@ -670,7 +693,7 @@ struct NowPlayingView: View {
         if expandedFrame.width > 0 {
             let miniSize = Self.portraitMiniArtworkSize
             let frame = expanded ? expandedFrame : CGRect(x: headerLeading, y: 0, width: miniSize, height: miniSize)
-            let pausedInset = expanded && !player.isPlaying ? frame.width * (1 - 0.74) / 2 : 0
+            let pausedInset: CGFloat = 0
             let displayedFrame = frame.insetBy(dx: pausedInset, dy: pausedInset)
             let motionReady = motionCover.isReady(for: player.currentTrack)
             NowPlayingPortraitArtwork(image: artworkImage, isArtworkPage: expanded, isPlaying: player.isPlaying)
@@ -714,8 +737,8 @@ struct NowPlayingView: View {
                 close()
             } label: {
                 Color.clear
-                    .frame(width: size, height: size)
-                    .contentShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
             .noFocusRing()
@@ -789,9 +812,13 @@ struct NowPlayingView: View {
     /// A tap on blank lyric space toggles the controls. Hiding by hand also
     /// works while paused; VoiceOver keeps them visible.
     private func togglePortraitControlsFromTap() {
-        guard !portraitControlsCollapsed, usesPortraitLyricsInterface, !playerVoiceOverEnabled,
+        guard usesPortraitLyricsInterface, !playerVoiceOverEnabled,
               !portraitControlsInteractionActive, !qualityPopoverPresented else {
             registerPortraitControlsActivity()
+            return
+        }
+        if portraitControlsCollapsed {
+            setPortraitControlsVisible(true)
             return
         }
         portraitControlsActivityGeneration &+= 1

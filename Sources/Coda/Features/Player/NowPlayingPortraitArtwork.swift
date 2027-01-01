@@ -15,7 +15,7 @@ struct NowPlayingPortraitArtwork: View {
     @State private var bounceScale: CGFloat = 1
 
     var body: some View {
-        let cornerRadius: CGFloat = isArtworkPage ? 12 : 5
+        let cornerRadius: CGFloat = isArtworkPage ? 0 : 5
         // The rectangle sets the (square) bounds; the cover fills it from an
         // overlay so non-square artwork is center-cropped instead of growing
         // the view past the frame the parent assigned.
@@ -50,7 +50,7 @@ struct NowPlayingPortraitArtwork: View {
     }
 
     private var shouldBounce: Bool { isArtworkPage && isPlaying && !reduceMotion }
-    private var shadowOpacity: Double { isArtworkPage ? (isPlaying ? 0.34 : 0.18) : 0 }
+    private var shadowOpacity: Double { 0 }
     private var shadowRadius: CGFloat { isArtworkPage ? (isPlaying ? 26 : 14) : 0 }
     private var shadowOffset: CGFloat { isArtworkPage ? (isPlaying ? 15 : 8) : 0 }
 

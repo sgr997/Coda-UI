@@ -78,29 +78,6 @@ struct DailySongsView: View {
             filter: $filter,
             searchPrompt: String(localized: "在推荐中搜索")
         ))
-        #if os(iOS)
-        .toolbar {
-            if usesPhoneHeader && !isLoading {
-                ToolbarItem(placement: .topBarTrailing) {
-                    Menu {
-                        Button {
-                            withAnimation(.spring(response: 0.28, dampingFraction: 0.88)) {
-                                showSearch = true
-                            }
-                        } label: {
-                            Label("在推荐中搜索", systemImage: "magnifyingglass")
-                        }
-                        dailyMoreMenuItems
-                    } label: {
-                        Image(systemName: "ellipsis")
-                    }
-                    .tint(.primary)
-                    .accessibilityLabel("更多操作")
-                    .accessibilityIdentifier("dailyMoreActions")
-                }
-            }
-        }
-        #endif
         .panelRefresh(key: "daily") { await load(force: $0, afresh: $0) }
         .safeAreaInset(edge: .top) {
             PanelRefreshFailure(message: tracks.isEmpty ? nil : resource.error) { Task { await load() } }
@@ -112,8 +89,8 @@ struct DailySongsView: View {
         PlaylistHeader(
             artworkURL: tracks.first?.album.picUrl,
             title: pageTitle,
-            subtitle: account.provider.name,
-            avatarURL: nil,
+            subtitle: account.profile?.nickname ?? account.provider.name,
+            avatarURL: account.profile?.avatarUrl,
             metadataText: [String(localized: "\(tracks.count) 首歌曲"), account.provider.descriptor.dailySongsRefreshNote]
                 .compactMap { $0 }.joined(separator: " · "),
             filter: $filter, searchFocused: $searchFocused,
