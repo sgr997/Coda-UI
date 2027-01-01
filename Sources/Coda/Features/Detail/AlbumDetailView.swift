@@ -9,6 +9,7 @@ struct AlbumDetailView: View {
     @State private var otherAlbumArtistID: Int?
     private var otherAlbums: [AlbumSummary] { otherAlbumPages.items.filter { $0.id != albumID } }
     @State private var isSubscribed = false
+    @ObservedObject private var localSaved = LocalSavedAlbums.shared
     @State private var isLoading = true
     @State private var errorMessage: String?
     @State private var showFullDescription = false
@@ -242,6 +243,15 @@ struct AlbumDetailView: View {
                         Button { showFullDescription = true } label: {
                             Label("专辑简介", systemImage: "text.alignleft")
                         }
+                    }
+                    Button {
+                        let saved = localSaved.contains(albumID)
+                        localSaved.toggle(id: albumID, name: album.name, coverURL: album.picUrl,
+                                          trackCount: tracks.count, provider: provider)
+                        ToastCenter.shared.show(saved ? String(localized: "已取消本地收藏") : String(localized: "已本地收藏"))
+                    } label: {
+                        Label(localSaved.contains(albumID) ? "取消本地收藏" : "本地收藏",
+                              systemImage: localSaved.contains(albumID) ? "star.fill" : "star")
                     }
                     PlatformPageMenu(page: page(album), replace: replaceDestination)
                     DownloadCollectionButton(tracks: tracks, owner: "album:\(albumID)",
