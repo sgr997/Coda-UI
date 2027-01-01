@@ -1,18 +1,6 @@
 import Combine
 import Foundation
 
-/// Top-level dimension tabs on the Explore page (Apple Music style:
-/// curated trends first, then style / scene / more).
-enum ExploreDimension: String, CaseIterable, Identifiable, Hashable, Sendable {
-    case featured = "精选"
-    case style = "风格"
-    case scene = "场景"
-    case more = "更多"
-
-    var id: String { rawValue }
-    var title: String { String(localized: String.LocalizationValue(rawValue)) }
-}
-
 /// One kind of playlist, gathered from every platform that offers it.
 struct ExploreCategory: Identifiable, Equatable {
     struct Source: Hashable {
@@ -21,21 +9,8 @@ struct ExploreCategory: Identifiable, Equatable {
     }
 
     let title: String
-    var dimension: ExploreDimension = .featured
     var sources: [Source]
     var id: String { title }
-
-    /// Presentation-only grouping. The platform shelves keep their original
-    /// titles and feeds, matching the upstream explore path.
-    static func dimension(for title: String) -> ExploreDimension {
-        let style: Set<String> = ["华语", "粤语", "欧美", "日语", "韩语", "流行", "说唱", "摇滚", "民谣", "电子", "R&B / 爵士", "轻音乐", "ACG", "ACG / 影视", "古风"]
-        let scene: Set<String> = ["学习专注", "运动", "夜晚助眠", "怀旧", "驾车旅行"]
-        if style.contains(title) { return .style }
-        if scene.contains(title) { return .scene }
-        let featured: Set<String> = ["推荐歌单", "热门歌单", "热门飙升", "精品歌单", "官方", "最新", "热藏"]
-        if featured.contains(title) { return .featured }
-        return .more
-    }
 
     /// Platforms name the same kind differently; the shelf uses one name for all.
     private static let aliases = [
@@ -57,7 +32,7 @@ struct ExploreCategory: Identifiable, Equatable {
                     // Two of one platform's kinds may share a name here; the first one stands.
                     if !result[index].sources.contains(where: { $0.provider == provider }) { result[index].sources.append(source) }
                 } else {
-                    result.append(.init(title: title, dimension: dimension(for: title), sources: [source]))
+                    result.append(.init(title: title, sources: [source]))
                 }
             }
         }
@@ -81,16 +56,6 @@ final class ExploreCatalog: ObservableObject {
     }
 
     var categories: [ExploreCategory] { ExploreCategory.all(of: Self.providers) }
-
-    func categories(in dimension: ExploreDimension) -> [ExploreCategory] {
-        categories.filter { $0.dimension == dimension }
-    }
-
-    /// Dimensions that have at least one category.
-    var availableDimensions: [ExploreDimension] {
-        let present = Set(categories.map(\.dimension))
-        return ExploreDimension.allCases.filter { present.contains($0) }
-    }
 
     func category(titled title: String) -> ExploreCategory? { categories.first { $0.title == title } }
 
