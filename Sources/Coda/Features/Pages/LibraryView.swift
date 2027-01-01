@@ -7,6 +7,7 @@ struct LibraryView: View {
     @Environment(\.openDestination) private var openDestination
     @EnvironmentObject private var account: AccountStore
     @ObservedObject private var aggregate = AggregateMode.shared
+    @ObservedObject private var localSaved = LocalSavedPlaylists.shared
     @State private var showSettings = false
 
     var phoneLayout = PhonePageLayout()
@@ -76,10 +77,34 @@ struct LibraryView: View {
                 accountHeader
                     .padding(.horizontal, phoneLayout.contentInset)
                     .padding(.top, Theme.Spacing.component)
+                if !localSaved.items.isEmpty { localSavedShelf }
                 if !aggregate.providers.isEmpty { AggregateLibrarySections() }
                 PlayerClearanceSpacer()
             }
             .appTabRootTitleLift()
+        }
+    }
+
+    private var localSavedShelf: some View {
+        VStack(alignment: .leading, spacing: HomeLayout.headerSpacing) {
+            SectionHeader(title: "本地收藏")
+                .padding(.horizontal, phoneLayout.contentInset)
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: Theme.Spacing.component) {
+                    ForEach(localSaved.items) { item in
+                        NavigationLink(value: Destination.playlist(item.id)) {
+                            PlaylistCoverCard(playlist: PlaylistSummary(id: item.id, name: item.name,
+                                                                         coverURL: item.coverURL,
+                                                                         trackCount: item.trackCount),
+                                              size: Theme.Layout.cardSize,
+                                              cornerRadius: Theme.Radius.cover,
+                                              badge: item.musicProvider)
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+                .padding(.horizontal, phoneLayout.contentInset)
+            }
         }
     }
 

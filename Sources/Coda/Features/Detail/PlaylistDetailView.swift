@@ -57,6 +57,7 @@ struct PlaylistDetailView: View {
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     @Environment(\.colorScheme) private var colorScheme
     @State private var showFullDescription = false
+    @ObservedObject private var localSaved = LocalSavedPlaylists.shared
     @State private var isSubscribing = false
     @State private var isDeleting = false
     @State private var confirmDelete = false
@@ -354,6 +355,15 @@ struct PlaylistDetailView: View {
                     Button { showFullDescription = true } label: {
                         Label("歌单简介", systemImage: "text.alignleft")
                     }
+                }
+                Button {
+                    let saved = localSaved.contains(playlistID)
+                    localSaved.toggle(id: playlistID, name: detail.name, coverURL: detail.coverURL,
+                                      trackCount: detail.trackCount, provider: provider)
+                    ToastCenter.shared.show(saved ? String(localized: "已取消本地收藏") : String(localized: "已本地收藏"))
+                } label: {
+                    Label(localSaved.contains(playlistID) ? "取消本地收藏" : "本地收藏",
+                          systemImage: localSaved.contains(playlistID) ? "star.fill" : "star")
                 }
                 if isLikedPlaylist, provider.supports(.intelligenceList) {
                     Button(action: startHeartbeat) { Label("心动", systemImage: "waveform.path.ecg") }
